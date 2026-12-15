@@ -23,7 +23,7 @@ does not establish that a review ran.
 | 1. Build | Astra 6.3 (`gpt-6.3-astra`, through Codex) | Implements one scoped issue or fix on a clean branch based on `master`, reads the sanitizer contracts, adds regression coverage, and prepares the change for review. |
 | 2. Second build | Opus 5.5 (`claude-opus-5-5`, through Claude Code) | Checks the implementation and tests, corrects gaps within scope, and simplifies code without weakening embedding guarantees or changing exact output accidentally. |
 | 3. Independent review | Sol 6.2 (`gpt-6.2-sol`, through Codex) | Reviews Java correctness, exact output, overloads, public APIs and Java 8 compatibility. |
-| 3. Independent review | Daybreak Blue (the Codex model-picker entry; `gpt-daybreak-blue-latest`) | Examines parser boundaries, malformed and malicious input, and resource limits. Explicitly select Blue access and run the preflight below. Record the requested alias, any returned model identity, and access program separately. |
+| 3. Independent review | Sol 6 with Daybreak Blue (`gpt-6-sol`, through Codex) | Examines parser boundaries, malformed and malicious input, and resource limits. Explicitly select Blue access and run the preflight below. Record the requested model ID, any returned model identity, and access program separately. |
 | 3. Independent review | Mythos 5.2 (`claude-mythos-5-2`, through Claude Code; requires verified access) | Challenges security claims with RFC 8259, HTML/XML embedding rules and adversarial tests, including output placed in `<script>` blocks and parsed by `JSON.parse`. |
 | 3. Independent review | Sonnet 5.5 (`claude-sonnet-5-5`, through Claude Code) | Checks Javadocs, README, examples and migration notes for accurate guarantees and limits, concision and plain US English. |
 | 4. Resolve and deliver | Astra 6.3 (`gpt-6.3-astra`, through Codex) | Resolves findings with evidence, validates the final revision, and reports the verdict, remaining blockers and results to the operator. |
@@ -167,17 +167,13 @@ and [Claude CLI](https://code.claude.com/docs/en/cli-reference).
 
 ### Daybreak Blue preflight
 
-This slot means the **Daybreak Blue entry in the Codex model picker**. Do not
-silently replace it with GPT-6 Sol plus Blue access: those are different model
-selections. The [API model catalog](https://developers.openai.com/api/docs/models/gpt-daybreak-blue-latest)
-marks the alias deprecated, but this workflow selects the installed Codex picker
-entry with Blue access. When the user invokes this workflow, attempt this slot
-and report any failure; do not treat it as an optional substitute for Sol.
-Check its availability for the current account instead of inferring access from
-environment variables, configuration keys or API deprecation.
+Use `gpt-6-sol` with explicit `daybreak_blue` access for this review. Keep it
+separate from the standard Sol review. When the workflow is requested,
+attempt this slot and report any failure. Verify access for the current
+account before starting the review.
 
 Record `codex --version` and inspect the authenticated Codex app-server
-`model/list` result: match the display name, model ID and
+`model/list` result: match the model ID and
 `availableAccessPrograms.cyber`. Use `codex app-server --stdio` with newline
 delimited JSON-RPC. Send `initialize`, wait for its response, send `initialized`,
 then request `model/list`:
@@ -189,9 +185,9 @@ then request `model/list`:
 ```
 
 Retain the catalog response and follow `nextCursor` if it is non-null. Match
-`displayName: "Daybreak Blue"`, `model: "gpt-daybreak-blue-latest"` and cyber
-access `daybreakBlue`. The CLI spelling is `daybreak_blue`; the app-server
-spelling is `daybreakBlue`. Close the catalog process after collecting results.
+`model: "gpt-6-sol"` and confirm that `availableAccessPrograms.cyber` includes
+`daybreakBlue`. The CLI spells this program `daybreak_blue`.
+Close the catalog process after collecting results.
 Do not dump auth files or infer access from environment variables.
 
 Then use an empty temporary directory for this harmless probe
@@ -200,7 +196,7 @@ Then use an empty temporary directory for this harmless probe
 ```sh
 codex exec --ignore-user-config --ephemeral --skip-git-repo-check \
   -C /path/to/empty-directory -s read-only \
-  -m gpt-daybreak-blue-latest --cyber-access-program daybreak_blue \
+  -m gpt-6-sol -c daybreak=true --cyber-access-program daybreak_blue \
   --json 'Reply exactly READY. Do not use tools or read files.'
 ```
 
@@ -212,7 +208,7 @@ Prepare `review_input` for this slot as above:
 ```sh
 codex exec --ignore-user-config --ephemeral --skip-git-repo-check \
   -C "$review_dir/empty" -s read-only \
-  -m gpt-daybreak-blue-latest --cyber-access-program daybreak_blue \
+  -m gpt-6-sol -c daybreak=true --cyber-access-program daybreak_blue \
   -c 'model_reasoning_effort="high"' \
   --json -o "$review_dir/daybreak-blue.txt" \
   < "$review_input" > "$review_dir/daybreak-blue.jsonl" \
@@ -227,9 +223,9 @@ model/provider fallback. If using app-server directly, set
 `cyberAccessProgram=daybreakBlue` on `turn/start`.
 
 Retain the command, tool version, dated catalog/turn evidence, reviewed SHA and
-verdict. Record an alias as an alias if the tool does not expose its underlying
-model; neither a model's self-description nor requested configuration attests
-that identity. Never claim an unreported backend model was verified.
+verdict. Record the requested model ID and access program separately from any
+backend identity the service reports. If the service does not expose the backend,
+record it as unknown.
 
 Distinguish **not tested**, **probe failed** (record the actual error),
 **access verified**, and **review completed**. Missing local configuration is
@@ -237,10 +233,6 @@ not evidence of denied access. On a failure, check the authenticated account,
 current catalog and [provider access guidance](https://developers.openai.com/api/docs/guides/daybreak).
 Do not change account entitlements or silently substitute another model. Report
 an unfilled slot as a coverage gap, not a passing review.
-
-On 2026-11-14, Codex 0.169.0 advertised the exact picker entry with Blue access,
-and its explicit probe completed successfully. This dated result does not
-guarantee future access.
 
 ## Repository and security contracts
 
